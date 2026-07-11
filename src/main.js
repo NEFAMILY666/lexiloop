@@ -45,6 +45,11 @@ const wordDateKey = word => {
   if(!date || Number.isNaN(date.getTime()))return '';
   return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
 };
+const normalizeTerm = term => String(term||'').trim().toLowerCase().replace(/\s+/g,' ');
+const findPersonalWord = term => {
+  const normalized=normalizeTerm(term);
+  return state.words.find(word=>normalizeTerm(word.term)===normalized);
+};
 const googleLogo = `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path fill="#4285F4" d="M21.6 12.23c0-.71-.06-1.4-.18-2.06H12v3.89h5.38a4.6 4.6 0 0 1-2 3.02v2.52h3.24c1.9-1.75 2.98-4.33 2.98-7.37Z"/><path fill="#34A853" d="M12 22c2.7 0 4.97-.9 6.62-2.4l-3.24-2.52c-.9.6-2.05.96-3.38.96-2.61 0-4.82-1.76-5.61-4.13H3.04v2.6A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.39 13.91A6 6 0 0 1 6.08 12c0-.66.11-1.3.31-1.91v-2.6H3.04A10 10 0 0 0 2 12c0 1.61.39 3.14 1.04 4.51l3.35-2.6Z"/><path fill="#EA4335" d="M12 5.96c1.47 0 2.79.51 3.83 1.5l2.87-2.88A9.63 9.63 0 0 0 12 2a10 10 0 0 0-8.96 5.49l3.35 2.6C7.18 7.72 9.39 5.96 12 5.96Z"/></svg>`;
 
 function speak(text) {
@@ -149,7 +154,7 @@ function renderAdd(root) {
   const cards=root.querySelectorAll('.card'); if(innerWidth<=600) cards.forEach(c=>c.style.gridColumn='1/-1');
   root.querySelector('#word-form').onsubmit=addWord;
   root.querySelector('#auto-translate').onclick=autoTranslateWord;
-  root.querySelector('#csv-button').onclick=()=>root.querySelector('#csv').click(); root.querySelector('#csv').onchange=importCSV;
+  root.querySelector('#csv-button').onclick=()=>root.querySelector('#csv').click(); root.querySelector('#csv').onchange=importCSVWithDuplicateGuard;
   root.querySelector('#word-term').focus();
 }
 
@@ -206,6 +211,14 @@ async function addWord(e) {
   const data=Object.fromEntries(new FormData(form));
   data.term=data.term.trim();
   data.definition=data.definition.trim();
+  const duplicate=findPersonalWord(data.term);
+  if(duplicate){
+    showAddStatus(form,`「${data.term}」已經在我的題庫裡了，這次沒有重複新增。`,'error');
+    toast(`「${data.term}」已經在我的題庫裡了`,true);
+    form.elements.term.focus();
+    form.elements.term.select();
+    return;
+  }
   submit.disabled=true;
   submit.textContent='儲存中…';
   showAddStatus(form,`正在新增 ${data.term}…`,'loading');
@@ -245,6 +258,57 @@ async function importCSV(e) {
   const createdAt=new Date().toISOString();
   if(demoMode){words.forEach(w=>{w.id=crypto.randomUUID();w.createdAt=createdAt;});state.words.unshift(...words);} else {try{const saved=[];for(let offset=0;offset<words.length;offset+=400){const batch=writeBatch(db);for(const word of words.slice(offset,offset+400)){const ref=doc(collection(db,'users',state.session.user.id,'words'));batch.set(ref,{...word,createdAt:serverTimestamp()});saved.push({...word,id:ref.id,createdAt});}await batch.commit();}state.words.unshift(...saved);}catch(error){return toast('匯入失敗，請稍後再試。',true);}}
   status.textContent=`完成！已匯入 ${words.length} 個單字。`; toast(`成功匯入 ${words.length} 個單字`);
+}
+
+async function importCSVWithDuplicateGuard(e) {
+  const file=e.target.files[0];
+  if(!file)return;
+  const words=parseCSV(await file.text());
+  const status=document.querySelector('#import-status');
+  e.target.value='';
+  if(!words.length)return status.textContent='沒有讀到可匯入的資料，請確認 CSV 格式。';
+
+  const seen=new Set(state.words.map(word=>normalizeTerm(word.term)));
+  const uniqueWords=[];
+  const skipped=[];
+  for(const word of words){
+    const key=normalizeTerm(word.term);
+    if(seen.has(key)){
+      skipped.push(word.term);
+      continue;
+    }
+    seen.add(key);
+    uniqueWords.push({...word,term:String(word.term||'').trim(),definition:String(word.definition||'').trim()});
+  }
+  if(!uniqueWords.length){
+    status.textContent=`這份 CSV 的 ${skipped.length} 個單字都已經在我的題庫裡，沒有重複匯入。`;
+    return toast('這批單字都已經存在，沒有重複匯入。',true);
+  }
+
+  const createdAt=new Date().toISOString();
+  if(demoMode){
+    uniqueWords.forEach(w=>{w.id=crypto.randomUUID();w.createdAt=createdAt;});
+    state.words.unshift(...uniqueWords);
+  } else {
+    try{
+      const saved=[];
+      for(let offset=0;offset<uniqueWords.length;offset+=400){
+        const batch=writeBatch(db);
+        for(const word of uniqueWords.slice(offset,offset+400)){
+          const ref=doc(collection(db,'users',state.session.user.id,'words'));
+          batch.set(ref,{...word,createdAt:serverTimestamp()});
+          saved.push({...word,id:ref.id,createdAt});
+        }
+        await batch.commit();
+      }
+      state.words.unshift(...saved);
+    }catch(error){
+      return toast('匯入失敗，請稍後再試。',true);
+    }
+  }
+  const skippedText=skipped.length?`，已略過 ${skipped.length} 個重複單字。`:'。';
+  status.textContent=`完成，已匯入 ${uniqueWords.length} 個單字${skippedText}`;
+  toast(`已匯入 ${uniqueWords.length} 個單字${skipped.length?`，略過 ${skipped.length} 個重複`:''}`);
 }
 
 function startQuiz(source=state.quizSource,mode=state.quizMode,selectedDate=state.quizDate) {
