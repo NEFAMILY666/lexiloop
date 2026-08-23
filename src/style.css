@@ -109,11 +109,24 @@ textarea.input { resize:vertical; min-height:96px; }
 .option.correct { background:#d8ff4f; color:#101010; border-color:#d8ff4f; }
 .option.wrong { background:#4b2119; border-color:#ff6835; }
 .feedback { min-height:34px; margin-top:16px; font-weight:700; }
+.spelling-card { gap:26px; }
+.spelling-prompt { display:flex; align-items:center; gap:22px; margin-top:26px; }
+.spelling-speak { flex:0 0 64px; width:64px; height:64px; color:#111; background:var(--acid); border-color:var(--acid); box-shadow:0 0 0 10px #d8ff4f12; }
+.spelling-kicker { color:var(--muted); font-size:14px; margin-bottom:12px; }
+.spelling-hint { font:500 clamp(42px,8vw,86px)/1 'DM Mono',monospace; letter-spacing:.08em; color:var(--ink); text-wrap:pretty; word-break:break-word; }
+.spelling-form { margin-top:auto; display:grid; grid-template-columns:1fr auto; gap:12px; align-items:end; }
+.spelling-input { font-family:'DM Mono',monospace; font-size:20px; letter-spacing:.02em; }
+.spelling-input.correct { border-color:var(--acid); background:#18210d; color:var(--acid); }
+.spelling-input.wrong { border-color:var(--orange); background:#321b16; color:#ff9b82; }
+.spelling-feedback { color:var(--muted); line-height:1.7; }
+.spelling-feedback span { color:var(--acid); margin-left:8px; }
+.spelling-feedback strong { color:var(--acid); font-size:1.15em; }
+.spelling-feedback small { display:block; color:var(--muted); font-weight:500; margin-top:4px; }
 
 .source-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
 .practice-settings { display:flex; align-items:flex-end; justify-content:space-between; gap:18px; margin-bottom:18px; padding:18px; border:1px solid var(--line); border-radius:18px; background:#11110f; }
 .setting-label { margin-bottom:8px; color:var(--muted); font:11px/1.4 'DM Mono',monospace; text-transform:uppercase; letter-spacing:.08em; }
-.mode-switch { display:flex; padding:4px; border:1px solid #33322f; border-radius:999px; background:#0b0b0a; }
+.mode-switch { display:flex; flex-wrap:wrap; padding:4px; border:1px solid #33322f; border-radius:999px; background:#0b0b0a; }
 .mode-button { border:0; border-radius:999px; background:transparent; color:var(--muted); padding:10px 16px; cursor:pointer; }
 .mode-button.active { background:var(--acid); color:#111; font-weight:800; }
 .practice-date { display:block; width:min(360px,100%); }
@@ -185,5 +198,8 @@ textarea.input { resize:vertical; min-height:96px; }
   .quiz-word { margin-top:20px; }
   .quiz-top { flex-wrap:wrap; }
   .quiz-top .quiz-progress { min-width:120px; }
+  .spelling-prompt { align-items:flex-start; flex-direction:column; gap:18px; }
+  .spelling-form { grid-template-columns:1fr; }
+  .spelling-submit { width:100%; }
   .login-art { min-height:38vh; }
 }
