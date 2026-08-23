@@ -50,6 +50,17 @@ const findPersonalWord = term => {
   const normalized=normalizeTerm(term);
   return state.words.find(word=>normalizeTerm(word.term)===normalized);
 };
+const normalizeSpelling = text => String(text||'').trim().toLowerCase().replace(/[‐‑‒–—-]/g,' ').replace(/\s+/g,' ');
+const spellingHint = term => {
+  const value=String(term||'').trim();
+  const letters=[...value];
+  if(letters.length<=2)return letters.map((letter,index)=>index===0?letter:'_').join('');
+  if(letters.length<=5)return letters.map((letter,index)=>index===0||index===letters.length-1?letter:letter===' '?' ':'_').join('');
+  return letters.map((letter,index)=>{
+    if(letter===' ')return ' ';
+    return index<2||index>=letters.length-2?letter:'_';
+  }).join('');
+};
 const googleLogo = `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path fill="#4285F4" d="M21.6 12.23c0-.71-.06-1.4-.18-2.06H12v3.89h5.38a4.6 4.6 0 0 1-2 3.02v2.52h3.24c1.9-1.75 2.98-4.33 2.98-7.37Z"/><path fill="#34A853" d="M12 22c2.7 0 4.97-.9 6.62-2.4l-3.24-2.52c-.9.6-2.05.96-3.38.96-2.61 0-4.82-1.76-5.61-4.13H3.04v2.6A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.39 13.91A6 6 0 0 1 6.08 12c0-.66.11-1.3.31-1.91v-2.6H3.04A10 10 0 0 0 2 12c0 1.61.39 3.14 1.04 4.51l3.35-2.6Z"/><path fill="#EA4335" d="M12 5.96c1.47 0 2.79.51 3.83 1.5l2.87-2.88A9.63 9.63 0 0 0 12 2a10 10 0 0 0-8.96 5.49l3.35 2.6C7.18 7.72 9.39 5.96 12 5.96Z"/></svg>`;
 
 function speak(text) {
@@ -131,7 +142,7 @@ function renderHome(root) {
 
 function renderPracticeSelector(root) {
   const mixedCount=new Set([...state.words,...systemWords].map(word=>word.term.toLowerCase())).size;
-  root.innerHTML=`<section class="view"><div class="section-head"><div><div class="eyebrow">Choose your collection</div><h2>選擇練習題庫</h2></div></div><div class="practice-settings"><div><div class="setting-label">練習模式</div><div class="mode-switch"><button class="mode-button active" data-mode="standard" type="button">10 題模式</button><button class="mode-button" data-mode="infinite" type="button">∞ 無限模式</button></div></div><label class="practice-date"><span class="setting-label">優先練習新增日期</span><input id="practice-date" class="input" type="date"><small>當天不足 10 題時，會自動從其他日期補足。</small></label></div><div class="source-grid"><button class="card source-card" data-source="personal"><span class="source-number">${state.words.length}</span><span class="eyebrow">Personal collection</span><strong>我的題庫</strong><span>練習你自行新增與匯入的單字</span></button><button class="card source-card source-system" data-source="system"><span class="source-number">${systemWords.length}</span><span class="eyebrow">Curated collection</span><strong>系統題庫</strong><span>由 Lexiloop 準備的常用英文單字</span></button><button class="card source-card source-mixed" data-source="mixed"><span class="source-number">${mixedCount}</span><span class="eyebrow">All collections</span><strong>混合練習</strong><span>把我的題庫與系統題庫混在一起</span></button></div></section>`;
+  root.innerHTML=`<section class="view"><div class="section-head"><div><div class="eyebrow">Choose your collection</div><h2>選擇練習題庫</h2></div></div><div class="practice-settings"><div><div class="setting-label">練習模式</div><div class="mode-switch"><button class="mode-button active" data-mode="standard" type="button">10 題模式</button><button class="mode-button" data-mode="spelling" type="button">拼字模式</button><button class="mode-button" data-mode="infinite" type="button">∞ 無限模式</button></div></div><label class="practice-date"><span class="setting-label">優先練習新增日期</span><input id="practice-date" class="input" type="date"><small>當天不足 10 題時，會自動從其他日期補足。</small></label></div><div class="source-grid"><button class="card source-card" data-source="personal"><span class="source-number">${state.words.length}</span><span class="eyebrow">Personal collection</span><strong>我的題庫</strong><span>練習你自行新增與匯入的單字</span></button><button class="card source-card source-system" data-source="system"><span class="source-number">${systemWords.length}</span><span class="eyebrow">Curated collection</span><strong>系統題庫</strong><span>由 Lexiloop 準備的常用英文單字</span></button><button class="card source-card source-mixed" data-source="mixed"><span class="source-number">${mixedCount}</span><span class="eyebrow">All collections</span><strong>混合練習</strong><span>把我的題庫與系統題庫混在一起</span></button></div></section>`;
   let selectedMode='standard';
   root.querySelectorAll('.mode-button').forEach(button=>button.onclick=()=>{selectedMode=button.dataset.mode;root.querySelectorAll('.mode-button').forEach(item=>item.classList.toggle('active',item===button));});
   root.querySelectorAll('.source-card').forEach(button=>button.onclick=()=>startQuiz(button.dataset.source,selectedMode,root.querySelector('#practice-date').value));
@@ -319,7 +330,8 @@ function startQuiz(source=state.quizSource,mode=state.quizMode,selectedDate=stat
   state.quizStopped=false;
   const sourceWords=source==='system'?systemWords:source==='mixed'?[...state.words,...systemWords]:state.words;
   state.practicePool=[...new Map(sourceWords.map(word=>[word.term.toLowerCase(),word])).values()];
-  if(state.practicePool.length<4){document.querySelector('#view').innerHTML=`<section class="view empty">我的題庫至少需要 4 個單字才能開始練習。<br><button class="btn btn-primary" id="need-add" style="margin-top:18px">新增單字</button></section>`;document.querySelector('#need-add').onclick=()=>{state.view='add';renderView();};return;}
+  const minWords=mode==='spelling'?1:4;
+  if(state.practicePool.length<minWords){document.querySelector('#view').innerHTML=`<section class="view empty">${mode==='spelling'?'這個題庫至少需要 1 個單字才能開始拼字練習。':'這個題庫至少需要 4 個單字才能開始選擇題練習。'}<br><button class="btn btn-primary" id="need-add" style="margin-top:18px">新增單字</button></section>`;document.querySelector('#need-add').onclick=()=>{state.view='add';renderView();};return;}
   const preferred=selectedDate?state.practicePool.filter(word=>wordDateKey(word)===selectedDate):[];
   const preferredIds=new Set(preferred.map(word=>word.id));
   const ordered=[...shuffle(preferred),...shuffle(state.practicePool.filter(word=>!preferredIds.has(word.id)))];
@@ -336,6 +348,7 @@ function renderQuestion() {
     state.quiz.push(...nextRound);
   }
   const word=state.quiz[state.question];
+  if(state.quizMode==='spelling')return renderSpellingQuestion(root,word);
   const distractors=shuffle(state.practicePool.filter(w=>w.id!==word.id&&w.definition!==word.definition)).slice(0,3).map(w=>w.definition); const options=shuffle([word.definition,...distractors]);
   const counter=state.quizMode==='infinite'?`${state.question+1} / ∞`:`${state.question+1} / ${state.quiz.length}`;
   const progress=state.quizMode==='infinite'?(state.question%10)*10:(state.question/state.quiz.length)*100;
@@ -344,12 +357,49 @@ function renderQuestion() {
   if(state.quizMode==='infinite')document.querySelector('#stop-infinite').onclick=()=>{state.quizStopped=true;state.answered=true;finishQuiz();};
 }
 
+function renderSpellingQuestion(root,word) {
+  const counter=`${state.question+1} / ${state.quiz.length}`;
+  const progress=(state.question/state.quiz.length)*100;
+  root.innerHTML=`<section class="view quiz-wrap"><div class="quiz-top"><span class="mono" style="font-size:11px;color:var(--muted)">${counter}</span><div class="quiz-progress"><span style="width:${progress}%"></span></div><span class="mono" style="font-size:11px;color:var(--acid)">${state.score} XP</span></div><article class="card quiz-card spelling-card"><div class="eyebrow">Spell from sound</div><div class="spelling-prompt"><button class="btn icon-btn spelling-speak" id="quiz-speak" aria-label="播放發音">${icon('volume')}</button><div><div class="spelling-kicker">聽發音，拼出完整英文</div><div class="spelling-hint" aria-label="拼字提示">${escapeHTML(spellingHint(word.term))}</div></div></div><form id="spelling-form" class="spelling-form"><label class="field"><span>你的答案</span><input id="spelling-answer" class="input spelling-input" autocomplete="off" placeholder="輸入完整英文單字或片語"></label><button class="btn btn-primary spelling-submit" type="submit">送出答案 ${icon('arrow')}</button></form><div class="feedback spelling-feedback"></div></article></section>`;
+  const input=document.querySelector('#spelling-answer');
+  document.querySelector('#quiz-speak').onclick=()=>speak(word.term);
+  document.querySelector('#spelling-form').onsubmit=e=>answerSpelling(e,word);
+  input.focus();
+}
+
 async function answer(button,word) {
   if(state.answered)return; state.answered=true; state.attempts++; const correct=button.dataset.value===word.definition; if(correct)state.score+=10;
   document.querySelectorAll('.option').forEach(b=>{b.disabled=true;if(b.dataset.value===word.definition)b.classList.add('correct');}); if(!correct)button.classList.add('wrong');
   document.querySelector('.feedback').textContent=correct?'漂亮！+10 XP':'差一點，正確答案已標示。';
-  if(!demoMode){const existing=state.progress.find(p=>p.word_id===word.id);const payload={word_id:word.id,mastery:Math.max(0,Math.min(5,(existing?.mastery||0)+(correct?1:-1))),correct_count:(existing?.correct_count||0)+(correct?1:0),wrong_count:(existing?.wrong_count||0)+(correct?0:1),last_practiced_at:new Date().toISOString()};try{await setDoc(doc(db,'users',state.session.user.id,'progress',word.id),payload,{merge:true});existing?Object.assign(existing,payload):state.progress.push(payload);}catch(error){console.error(error);}}
+  await recordPracticeResult(word,correct);
   setTimeout(()=>{if(state.quizStopped)return;state.question++;state.answered=false;renderQuestion();},1000);
+}
+
+async function answerSpelling(e,word) {
+  e.preventDefault();
+  if(state.answered)return;
+  const form=e.currentTarget;
+  const input=form.querySelector('#spelling-answer');
+  const value=input.value.trim();
+  if(!value){input.focus();return;}
+  state.answered=true;
+  state.attempts++;
+  const correct=normalizeSpelling(value)===normalizeSpelling(word.term);
+  if(correct)state.score+=10;
+  input.disabled=true;
+  form.querySelector('button[type="submit"]').disabled=true;
+  input.classList.add(correct?'correct':'wrong');
+  document.querySelector('.feedback').innerHTML=correct?`漂亮！拼對了。<span>+10 XP</span>`:`差一點，正確拼法是 <strong>${escapeHTML(word.term)}</strong><small>${escapeHTML(word.definition||'')}</small>`;
+  await recordPracticeResult(word,correct);
+  setTimeout(()=>{state.question++;state.answered=false;renderQuestion();},correct?1000:1600);
+}
+
+async function recordPracticeResult(word,correct) {
+  if(!demoMode){
+    const existing=state.progress.find(p=>p.word_id===word.id);
+    const payload={word_id:word.id,mastery:Math.max(0,Math.min(5,(existing?.mastery||0)+(correct?1:-1))),correct_count:(existing?.correct_count||0)+(correct?1:0),wrong_count:(existing?.wrong_count||0)+(correct?0:1),last_practiced_at:new Date().toISOString()};
+    try{await setDoc(doc(db,'users',state.session.user.id,'progress',word.id),payload,{merge:true});existing?Object.assign(existing,payload):state.progress.push(payload);}catch(error){console.error(error);}
+  }
 }
 
 async function finishQuiz() {
